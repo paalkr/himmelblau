@@ -631,19 +631,6 @@ impl<'a> CacheTxn for DbTxn<'a> {
                     [],
                 )
                 .map_err(|e| self.sqlite_error("hsm_data_t create error", &e))?;
-
-            // Since this is the 0th migration, we have to reset the HSM here.
-            self.clear_hsm()?;
-        }
-
-        if db_version < 2 {
-            // Older versions cached fabricated lookup identities with a fresh
-            // expiry, indistinguishable from authenticated accounts. Require a
-            // trusted refresh before any of those rows can be reconciled into
-            // local groups, but preserve identities and offline credentials.
-            self.conn
-                .execute("UPDATE account_t SET expiry = 0", [])
-                .map_err(|e| self.sqlite_error("invalidate legacy accounts", &e))?;
         }
 
         self.conn
@@ -666,6 +653,21 @@ impl<'a> CacheTxn for DbTxn<'a> {
                     END;",
             )
             .map_err(|e| self.sqlite_error("create SAM login alias cache", &e))?;
+
+        if db_version < 1 {
+            // Since this is the 0th migration, we have to reset the HSM here.
+            self.clear_hsm()?;
+        }
+
+        if db_version < 2 {
+            // Older versions cached fabricated lookup identities with a fresh
+            // expiry, indistinguishable from authenticated accounts. Require a
+            // trusted refresh before any of those rows can be reconciled into
+            // local groups, but preserve identities and offline credentials.
+            self.conn
+                .execute("UPDATE account_t SET expiry = 0", [])
+                .map_err(|e| self.sqlite_error("invalidate legacy accounts", &e))?;
+        }
 
         self.set_db_version(DBV_MAIN, 2)?;
 
